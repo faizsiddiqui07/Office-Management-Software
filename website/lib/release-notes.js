@@ -66,6 +66,20 @@
  */
 export const RELEASES = [
   {
+    id: '2026-12-01-leave-month-chart',
+    ymd: '2026-12-01',
+    // Poori team ka data hai, isliye wahi ijaazat jo page ke us hisse par lagti hai.
+    needs: 'approveLeave',
+    title: 'See a busy leave month before the requests arrive',
+    points: [
+      'The Leaves page now opens with the whole year at a glance: how many days the team was off, month by month.',
+      'Until now this was nowhere — the page showed only your own balance, the calendar only holidays. You found out that five people wanted the same week off when the fifth request landed.',
+      'Resting on a month shows the days, how many people, and the casual/sick split. Months whose leave is already approved but still ahead are drawn with stripes, so “what happened” and “what is coming” never look the same.',
+      'Work-from-home is counted separately and never added in — those people are working, just not from the office.',
+      'The days are counted exactly the way your leave ledger counts them, with each person’s own weekends and holidays, so the two can never disagree.',
+    ],
+  },
+  {
     id: '2026-11-26-selfie-location-map',
     ymd: '2026-11-26',
     // Gate nahi lagaya: selfie apni hi row par har kisi ko dikhti hai (site par kaam karne
