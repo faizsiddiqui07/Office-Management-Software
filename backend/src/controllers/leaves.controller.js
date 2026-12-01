@@ -224,6 +224,16 @@ export async function coverage(req, res, next) {
   }
 }
 
+/** Poori team ki chhutti, mahine-ba-mahine — Leaves page ka chart. Sirf padhta hai. */
+export async function teamMonths(req, res, next) {
+  try {
+    const data = await svc.teamLeaveByMonth(req.query.year);
+    res.json(ok(data));
+  } catch (err) {
+    handleErr(res, err, next);
+  }
+}
+
 export async function decision(req, res, next) {
   try {
     const { decision: d, note } = decisionSchema.parse(req.body);

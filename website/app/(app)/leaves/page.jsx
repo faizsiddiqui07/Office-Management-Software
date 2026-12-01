@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { CalendarDays, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
@@ -18,6 +19,14 @@ import { LeaveHistory } from '@/components/leaves/leave-history';
 import { RequestsQueue } from '@/components/leaves/requests-queue';
 import { DeclareWfhDialog } from '@/components/leaves/declare-wfh-dialog';
 import { EmergencyHolidayDialog } from '@/components/leaves/emergency-holiday-dialog';
+
+// Chart sirf tab load ho jab use dikhna ho, aur server par bilkul nahi — recharts bhaari
+// hai, aur poore app me yahi tareeka chala aa raha hai (dashboard/expenses ke chart bhi
+// aise hi aate hain). `ssr: false` is component ke `liteOn()` ke liye bhi zaroori hai.
+const TeamMonthChart = dynamic(
+  () => import('@/components/leaves/team-month-chart').then((m) => m.TeamMonthChart),
+  { ssr: false },
+);
 
 // Leave years run on the fiscal calendar (Apr 1 – Mar 31); the "year" key is the STARTING
 // calendar year. Mirrors backend/src/lib/leaveYear.js so the picker and the PDF agree.
@@ -123,12 +132,18 @@ export default function LeavesPage() {
           <TabsContent value="me" className="pt-6">
             <MyLeaves canWFH={canWFH} />
           </TabsContent>
-          <TabsContent value="queue" className="pt-6">
+          <TabsContent value="queue" className="pt-6 space-y-6">
+            {/* Pehle poore saal ki tasveer, phir aaj ki request — wahi kram jisme banda
+                sochta hai: "is mahine pehle se kitne log off hain?" */}
+            <TeamMonthChart />
             <RequestsQueue />
           </TabsContent>
         </Tabs>
       ) : isApprover ? (
-        <RequestsQueue />
+        <div className="space-y-6">
+          <TeamMonthChart />
+          <RequestsQueue />
+        </div>
       ) : (
         <MyLeaves canWFH={canWFH} />
       )}

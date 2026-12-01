@@ -1584,3 +1584,106 @@ export async function listLeaves(viewer, { status, userId, from, to, queue }) {
     return obj;
   });
 }
+
+/**
+ * POORI TEAM KI CHHUTTI, MAHINE-BA-MAHINE — ek leave year (1 Apr → 31 Mar) ke 12 mahine.
+ *
+ * KYUN BANI (owner, 1 Dec 2026): "kis mahine sabse zyada log chhutti par hote hain" ka
+ * jawab aaj kahin nahi tha. Leaves page par sirf apna balance hai, Calendar par sirf
+ * chhuttiyan (holidays), Reports me ek din ki ginti. Clash ki chetavni (overlappingApproved)
+ * tabhi dikhti hai jab koi request approve karne jaate hain — yaani pattern pehle se nahi,
+ * baad me pata chalta hai. Isse December me paanch logon ka ek saath chhutti maangna
+ * pehle hi nazar aa jaata hai.
+ *
+ * MAUJOODA listLeaves se ye kaam KYUN NAHI HO SAKTA (aur isliye nayi cheez banani padi):
+ * wo 200 rows par ruk jaati hai (13 log × 18 chhutti = saal bhar me usse zyada), har row
+ * par balance aur WFH usage alag se nikalti hai (chart ko inki zaroorat hi nahi), aur
+ * sabse ahem — wo `startYMD` par chhaanti hai, to 30 Nov se 3 Dec tak ki chhutti POORI
+ * November me gin jaati. Yahan har request ko mahine ke hisaab se KAAT kar gina jaata hai.
+ *
+ * DIN WAHI JO LEDGER GINTA HAI: `computeWorkingDays` — wahi function jo apply/approve par
+ * balance kaat-ta hai, bas mahine ki hadd me clip karke. Isliye chart ka aankda aur bande
+ * ke ledger ka aankda kabhi alag nahi bol sakte. Har bande ke apne weekend aur uske apne
+ * holidays hi gine jaate hain (userWeekendDays), kyunki quota bhi waise hi kat-ta hai.
+ *
+ * WFH ALAG GINA JAATA HAI, aur jaan-boojh kar: wo chhutti hai hi nahi (uska `workingDays`
+ * 0 hota hai — banda kaam kar raha hota hai, bas ghar se). Use chhutti me jodne par "aaj
+ * office khaali hai" wala jhootha aankda banta.
+ */
+export async function teamLeaveByMonth(year = currentLeaveYear()) {
+  const y = Number(year) || currentLeaveYear();
+  const from = `${y}-04-01`;
+  const to = `${y + 1}-03-31`;
+  const todayYMD = ymdInTz(new Date());
+
+  // Jo bhi APPROVED chhutti is window ko CHHOOTI hai (overlap, sirf shuru hone wali nahi).
+  const rows = await LeaveRequest.find({
+    status: 'APPROVED',
+    startYMD: { $lte: to },
+    endYMD: { $gte: from },
+  })
+    .populate('user', 'name employmentType schedule')
+    .lean();
+
+  const settings = await Setting.getSingleton();
+  const holidays = await holidayYMDSet(from, to);
+
+  // 12 khaane, Apr se Mar. `people` Set me isliye ki ek banda ek mahine me do baar chhutti
+  // le to wo DO nahi, EK gina jaaye.
+  const months = [];
+  for (let i = 0; i < 12; i += 1) {
+    const m = ((3 + i) % 12) + 1; // 4..12, phir 1..3
+    const cy = m >= 4 ? y : y + 1;
+    const ym = `${cy}-${String(m).padStart(2, '0')}`;
+    months.push({ ym, days: 0, casual: 0, sick: 0, other: 0, wfhDays: 0, people: new Set(), wfhPeople: new Set() });
+  }
+  const byYM = new Map(months.map((x) => [x.ym, x]));
+
+  for (const r of rows) {
+    if (!r.user) continue; // jiska account hat chuka hai
+    const weekendDays = userWeekendDays(r.user, settings);
+    for (const bucket of months) {
+      // Is mahine ki hadd, request ki hadd se kaat kar.
+      const mStart = `${bucket.ym}-01`;
+      const [cy, cm] = bucket.ym.split('-').map(Number);
+      const mEnd = `${bucket.ym}-${String(new Date(Date.UTC(cy, cm, 0)).getUTCDate()).padStart(2, '0')}`;
+      const s = r.startYMD > mStart ? r.startYMD : mStart;
+      const e = r.endYMD < mEnd ? r.endYMD : mEnd;
+      if (e < s) continue;
+
+      if (isWFH(r.type)) {
+        const { count } = computeWorkingDays({ fromYMD: s, toYMD: e, weekendDays, holidays });
+        if (count > 0) { bucket.wfhDays += count; bucket.wfhPeople.add(String(r.user._id)); }
+        continue;
+      }
+      const { count } = computeWorkingDays({ fromYMD: s, toYMD: e, halfDay: r.halfDay, weekendDays, holidays });
+      if (count <= 0) continue;
+      bucket.days += count;
+      bucket.people.add(String(r.user._id));
+      if (r.type === 'CASUAL') bucket.casual += count;
+      else if (r.type === 'SICK') bucket.sick += count;
+      else bucket.other += count; // retire ho chuke PAID/UNPAID — purane rows me mil sakte hain
+    }
+  }
+
+  const headcount = await User.countDocuments({ isActive: true });
+  return {
+    year: y,
+    label: `Apr ${y} – Mar ${y + 1}`,
+    headcount,
+    months: months.map((b) => ({
+      ym: b.ym,
+      // Chart ko pata hona chahiye ki konsa mahina GUZAR chuka hai aur konsa AAGE ka hai:
+      // guzre mahine ka aankda "jo hua", aage ka "jo abhi se approved hai" — ye do alag
+      // baatein hain aur ek hi rang me dikhana jhooth hoga.
+      future: b.ym > todayYMD.slice(0, 7),
+      days: Math.round(b.days * 2) / 2, // aadha din bhi ginta hai
+      casual: Math.round(b.casual * 2) / 2,
+      sick: Math.round(b.sick * 2) / 2,
+      other: Math.round(b.other * 2) / 2,
+      people: b.people.size,
+      wfhDays: b.wfhDays,
+      wfhPeople: b.wfhPeople.size,
+    })),
+  };
+}
