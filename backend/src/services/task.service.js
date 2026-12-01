@@ -469,17 +469,39 @@ export async function setStatus(actor, id, status) {
 
   if (task.status === 'DONE') {
     if (task.assignedBy && !isAssigner) {
-      await notify({ user: task.assignedBy, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} completed it`), link: todoLink(task._id, true) });
+      await notify({ user: task.assignedBy, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} completed it`), link: todoLink(task._id, true), entityType: 'Task', entityId: task._id });
     }
     // Legacy shared "collaborator" task (single doc, tagged teammates) → tell the others.
     const involved = new Set([String(task.owner), ...(task.collaborators || []).map(String)]);
     involved.delete(String(actor._id));
     for (const uid of involved) {
-      await notify({ user: uid, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} completed this shared task`), link: todoLink(task._id) });
+      await notify({ user: uid, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} completed this shared task`), link: todoLink(task._id), entityType: 'Task', entityId: task._id });
     }
     // This copy is closed — its own "yours is still open" has nothing left to point at.
     await clearNotificationsFor('Task', task._id, { types: ['TASK_BATCH_PENDING'] });
     try { await nudgeBatchSiblings(task, actor.name); } catch (e) { console.error('batch nudge failed', e?.message); }
+  } else {
+    /**
+     * DOBARA KHOL DIYA — "ho gaya" wali khabar ab jhooth hai, bell se hatao.
+     * (Owner ne pakda, 1 Dec 2026.)
+     *
+     * KYA HO RAHA THA: apne personal task par kisi ko TAG kiya ho, aur use "done" kar do —
+     * to har tagged bande ko "X completed this shared task" wali khabar jaati hai (aur
+     * phone par push bhi). Phir Undo dabao — task wapas khul jaata, par wo khabar unki
+     * bell me PADI REH JAATI. UI Undo ka vaada karta hai (`canUndo: !t.assignedBy`) par wo
+     * vaada aadha hi nibhta tha.
+     *
+     * YE AKELE KAAFI NAHI THA: un do notify calls par task ka NISHAAN (entityType/entityId)
+     * laga hi nahi tha, to `clearNotificationsFor` unhe dhoondh hi nahi sakta tha. Dono
+     * (aur baaki TASK_DONE wali jagah bhi) ab nishaan ke saath jaati hain — wahi tareeka jo
+     * TASK_APPROVAL aur TASK_BATCH_PENDING par pehle se chal raha hai.
+     *
+     * Push ka `tag` bhi isi nishaan se banta hai, aur wo FAYDE ka hai: ek hi task ke baare
+     * me agli khabar purani ko badal deti hai, aur `renotify: true` hone se phone phir bhi
+     * bajta hai (dekho models/Notification.js). Jo ja chuki wo wapas nahi aati — ye sirf
+     * bell saaf karta hai, phone ki purani notification nahi.
+     */
+    await clearNotificationsFor('Task', task._id, { types: ['TASK_DONE'] });
   }
 
   // Bonus points: award/penalise the assignee (best-effort — a points hiccup must never
@@ -557,7 +579,7 @@ export async function reviewTask(actor, id, approve, reason) {
         await copy.save();
         await clearNotificationsFor('Task', copy._id, { types: ['TASK_APPROVAL'] });
         signedEarly.push(copy);
-        await notify({ user: copy.owner, type: 'TASK_DONE', ...taskNews(copy.title, `${actor.name} approved it`), link: todoLink(copy._id) });
+        await notify({ user: copy.owner, type: 'TASK_DONE', ...taskNews(copy.title, `${actor.name} approved it`), link: todoLink(copy._id), entityType: 'Task', entityId: copy._id });
         // The signature we skipped belongs to this copy's assigner — tell them plainly,
         // or they would keep an approval in their queue for work already closed above
         // them and never learn their decision was taken out of their hands.
@@ -608,7 +630,7 @@ export async function reviewTask(actor, id, approve, reason) {
     task.approvedBy = actor._id;
     task.rejectionReason = '';
     await task.save();
-    await notify({ user: task.owner, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} approved it`), link: todoLink(task._id) });
+    await notify({ user: task.owner, type: 'TASK_DONE', ...taskNews(task.title, `${actor.name} approved it`), link: todoLink(task._id), entityType: 'Task', entityId: task._id });
     await clearNotificationsFor('Task', task._id, { types: ['TASK_BATCH_PENDING'] });
     // `actor` is the assigner who approved it, not the person who did the work — name
     // the owner, or the others would be told their boss had finished their task.
@@ -817,6 +839,8 @@ async function settleParent(childTask, depth = 0) {
       type: 'TASK_DONE',
       ...taskNews(parent.title, 'A task you assigned is done'),
       link: todoLink(parent._id, true),
+      entityType: 'Task',
+      entityId: parent._id,
     });
   }
   await settleParent(parent, depth + 1);

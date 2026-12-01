@@ -45,6 +45,9 @@ import { cn } from '@/lib/utils';
  * daali jaati. Ye jaan-boojh kar hai: kisi din us bande ko wo ijaazat mil jaaye to update usi
  * din uske saamne aa jaayega, jab wo uske kaam ka ho.
  */
+/** Ek request me itni se zyada id nahi — server ki hadd se neeche. */
+const ACK_CHUNK = 20;
+
 export function WhatsNewDialog() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -100,7 +103,29 @@ export function WhatsNewDialog() {
   }, [scrollEl, checkScrolled]);
 
   const ack = useMutation({
-    mutationFn: (ids) => api.post('/auth/releases/ack', { ids }),
+    /**
+     * 20-20 KE BATCH ME, EK HI REQUEST ME NAHI (1 Dec 2026).
+     *
+     * Server ek request me id ki ginti par hadd lagata hai (abuse ke liye, kyunki wo id
+     * ki jaanch karta hi nahi). Pehle wo hadd 20 thi aur client SAARI un-padhi id ek hi
+     * array me bhejta tha — to jo banda mahino app na khole uska ack 422 par girta, aur
+     * ye modal uske liye hamesha ke liye atak jaata (poora kyun auth.validators.js me).
+     *
+     * Hadd ab 200 hai, par ye batching phir bhi yahan hai aur rehni chahiye:
+     *   • kisi bhi future hadd se client apne aap bacha rehta hai;
+     *   • beech me network gir jaaye to jitne batch nipat chuke wo DARJ reh jaate hain —
+     *     poora-ya-kuch-nahi se behtar.
+     * Ek ke baad ek (parallel nahi): `$addToSet` har baar POORI jama hui list lautata hai,
+     * to aakhri jawab me sab kuch hota hai — jo onSuccess cache me daalta hai.
+     */
+    mutationFn: async (ids) => {
+      let last = null;
+      for (let i = 0; i < ids.length; i += ACK_CHUNK) {
+        // eslint-disable-next-line no-await-in-loop
+        last = await api.post('/auth/releases/ack', { ids: ids.slice(i, i + ACK_CHUNK) });
+      }
+      return last;
+    },
     onSuccess: (res) => {
       // Session ka user turant seedha kar do, taaki ye modal isi session me dobara na
       // soche ki kuch un-padha pada hai.

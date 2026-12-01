@@ -32,9 +32,30 @@ export const updateProfileSchema = z.object({
   skipAvatarPrompt: z.boolean().optional(),
 });
 
-/** "What's new" ka modal band karte waqt: kaun-kaun si update padh li. */
+/**
+ * "What's new" ka modal band karte waqt: kaun-kaun si update padh li.
+ *
+ * PEHLE YAHAN `.max(20)` THA, AUR WO EK TIME-BOMB THA (theek kiya 1 Dec 2026).
+ *
+ * Purani tippani likhti thi "20 se zyada ek baar me kabhi nahi — modal sirf un-padhi
+ * updates dikhata hai", yaani maan liya gaya tha ki itni updates jamaa hongi hi nahi.
+ * Jamaa ho gayin: jo banda mahino app na khole, uske saamne saari un-padhi updates EK
+ * HI modal me aati hain aur client un sabki id EK array me bhejta hai. Prod me ek bande
+ * ke paas 19 un-padhi thin — yaani do aam update aur, aur uska ack hamesha 422 par
+ * girta.
+ *
+ * Us haalat ka nateeja bahut bura hota: wo scroll karta, tick karta, Close dabata —
+ * modal screen se hat jaata (wo local state hai) par server par KUCH DARJ NA HOTA, aur
+ * koi error bhi na dikhta (mutation par na retry hai na onError). Agli baar app kholte
+ * hi wahi deewar phir saamne. Hamesha ke liye. Aur modal band kiye bina app ka koi panna
+ * khulta hi nahi.
+ *
+ * Ab hadd itni hai ki chhoo hi na sake. Client ab 20-20 ke batch me bhejta hai
+ * (website/components/shell/whats-new-dialog.jsx), to ye hadd uske liye bemaani hai —
+ * par wo purane bundle wale phone ke liye zaroori hai jinme nayi build abhi gayi nahi.
+ * Hadd poori tarah hatai NAHI: server id ki jaanch karta hi nahi (list frontend ke code
+ * me hai), to ek request me kitna kooda aa sakta hai uski seema honi chahiye.
+ */
 export const ackReleasesSchema = z.object({
-  // 20 se zyada ek baar me kabhi nahi — modal sirf un-padhi updates dikhata hai. Id ka
-  // roop frontend tay karta hai (`2026-11-19-reminders`), isliye yahan sirf hadd hai.
-  ids: z.array(z.string().min(1).max(80)).min(1).max(20),
+  ids: z.array(z.string().min(1).max(80)).min(1).max(200),
 });
