@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarOff, CalendarRange, ChartGantt, Check, Clock, Download, Home, Hourglass, List, LogOut, Pencil, TriangleAlert, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
@@ -208,9 +209,48 @@ export function EveryoneTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const canExcuse = !!user && can(user, 'approveRegularization');
+  /**
+   * DASHBOARD KE TILE SE SEEDHE YAHAN (owner, 2 Dec 2026).
+   *
+   * "Team today" ka koi bhi tile dabao, to Attendance ka Everyone tab usi chhaanti ke
+   * saath khulta hai: `?tab=everyone&status=onleave&jump=1`.
+   *
+   * `status` sirf SHURUAATI haalat tay karta hai — uske baad banda jo chahe chune, URL use
+   * wapas nahi kheenchta (isliye `useState` ka initialiser, koi effect nahi). Warna filter
+   * badalne par wo chupchaap purani jagah laut jaata.
+   *
+   * Naam wahi jo neeche `statusFilter` pehle se samajhta hai, taaki do shabdkosh na banein.
+   */
+  const params = useSearchParams();
+  /**
+   * `?jump=1` — aate hi neeche table tak khisak jao.
+   *
+   * Tile dashboard par upar hote hain aur table yahan neeche; bina iske tile dabane par
+   * page to badal jaata hai par aankh ko kuch hila hua nahi dikhta (phone par to table
+   * screen se hi bahar hoti hai).
+   *
+   * DO frame ruk kar, ek se nahi — ye seekh task-board.jsx me pehle se likhi hai: router
+   * nayi route ko page ke SIRE par rakhta hai, aur pehle frame ka scroll wo khud mita deta
+   * hai. Doosra frame uske baad padta hai. `scroll-mt` wrapper par hai, taaki chipki hui
+   * topbar table ka sira na dhak le.
+   */
+  const jumpRef = React.useRef(null);
+  const wantsJump = params.get('jump') === '1';
+  React.useEffect(() => {
+    if (!wantsJump) return undefined;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => jumpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    });
+    return () => { cancelAnimationFrame(outer); cancelAnimationFrame(inner); };
+  }, [wantsJump]);
+
   const [date, setDate] = React.useState(todayYMD());
   const [selected, setSelected] = React.useState(null);
-  const [statusFilter, setStatusFilter] = React.useState(null); // null | 'present' | 'late' | 'absent'
+  const [statusFilter, setStatusFilter] = React.useState(() => {
+    const want = params.get('status');
+    return ['present', 'late', 'absent', 'wfh', 'onleave', 'awaited', 'open'].includes(want) ? want : null;
+  }); // null | 'present' | 'late' | 'absent' …
   const [exporting, setExporting] = React.useState(''); // '' | 'day' | 'month'
   // Default TABLE, aur chunaav yaad NAHI rakha jaata — wahi niyam jo owner ne team-member
   // page ke Table/Grid par diya tha: jo hamesha dikhta tha wahi khule, doosra roop ek tap door.
@@ -554,6 +594,8 @@ export function EveryoneTab() {
         </div>
       ) : null}
 
+      {/* `?jump=1` ka nishaana. `scroll-mt-20` chipki hui topbar ke liye. */}
+      <div ref={jumpRef} className="scroll-mt-20">
       {isLoading ? (
         <TableSkeleton rows={6} cols={8} />
       ) : view === 'timeline' ? (
@@ -576,6 +618,7 @@ export function EveryoneTab() {
           onRowClick={setSelected}
         />
       )}
+      </div>
 
       <AppDialog
         open={!!sel}

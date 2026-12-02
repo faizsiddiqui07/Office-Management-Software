@@ -6,9 +6,11 @@ import { Role } from '../models/Role.js';
 import { Task } from '../models/Task.js';
 import { Setting } from '../models/Setting.js';
 import { AuditLog } from '../models/AuditLog.js';
+import { Regularization } from '../models/Regularization.js';
 import { can } from '../lib/permissions.js';
 import { roleLabel } from '../lib/roles.js';
 import { companyDayFromYMD, ymdInTz } from '../lib/time.js';
+import { joinedYMD } from '../lib/joining.js';
 import { APP_LIVE_YMD } from '../lib/appLive.js';
 import { leaveYearOf } from '../lib/leaveYear.js';
 import { getTodayPayload, attendanceOverview } from './attendance.service.js';
@@ -235,7 +237,34 @@ export async function buildDashboard(user) {
   const selfTracksAttendance = can(user, 'markAttendance');
   const selfTracksLeave = can(user, 'applyLeave');
   out.balance = selfTracksAttendance || selfTracksLeave ? await balanceJSONReadOnly(user, year) : null;
-  out.announcements = (await listVisible(user)).slice(0, 5);
+  /**
+   * NAYE BANDE KO PEHLE DIN DEEWAR NAHI (owner, 2 Dec 2026).
+   *
+   * Owner ka kehna: "jo bhi new user add ho, kholte hi use itna sab ek saath saamne aa
+   * jayega to wo dar jaega." Naapa gaya: ek naye TEAM bande ko paanch announcements
+   * milti thin aur sabse NAYI bhi do mahine purani — jaise "Today ALL MUST WEAR BUILDIFIE
+   * T-SHIRT" aur "Work from home — 2026-09-28", jo padh kar aaj ki lagti hain.
+   *
+   * Isliye DASHBOARD par wahi announcements aati hain jo uske juDne ke BAAD ki hain.
+   *
+   * JAAN-BOOJH KAR SIRF DASHBOARD: Announcements wale page par sab kuch jyon ka tyon
+   * dikhta hai. Wajah ahem hai — announcement aksar KHADA NIYAM hoti hai ("har Saturday
+   * T-shirt", "Pick & Drop"), khabar nahi; purani hone se wo bemaani nahi ho jaati. Use
+   * poori tarah chhupa dena theek us bande se wo baat chhupa deta jise uski sabse zyada
+   * zaroorat hai. Dashboard pehli nazar hai — wahan sirf uske waqt ki baat; padhna ho to
+   * poori list ek tap door hai.
+   *
+   * `announcedAt` pehle, `createdAt` baad me: ek dohrane wali post jo aaj hi dobara gayi
+   * hai wo NAYI hai, chaahe likhi mahino pehle gayi ho.
+   */
+  const joinedFrom = joinedYMD(user);
+  out.announcements = (await listVisible(user))
+    .filter((a) => {
+      if (!joinedFrom) return true; // joining date hi nahi — kuch mat chhupao
+      const when = a.announcedAt || a.publishAt || a.createdAt;
+      return !when || ymdInTz(when) >= joinedFrom;
+    })
+    .slice(0, 5);
   // Goes through the service so yearly repeats are expanded. Querying the table
   // directly showed a repeating 15 August only in its anchor year and then never again,
   // because the stored endYMD stays in the past forever. A year's horizon keeps
@@ -294,12 +323,34 @@ export async function buildDashboard(user) {
       awaited: overview.summary.awaited || 0,
       pendingApprovals: await LeaveRequest.countDocuments({ status: 'PENDING' }),
     };
-    // team overtime this month
-    const teamOt = await Attendance.aggregate([
+    /**
+     * TEAM KA OVERTIME — AAJ KA, AUR MAHINE KA BHI (owner, 2 Dec 2026).
+     *
+     * Owner ne pakda: "jab yahan 'Team today' likha hai to stat me 'this month' kyun
+     * dikh raha hai." Baat sahi thi — is dabbe ka har doosra aankda (present, late,
+     * absent, on leave, from home, not in yet) AAJ ka hai, sirf overtime mahine ka tha.
+     *
+     * Ab dono aate hain: card par AAJ ka, aur mahine wala uske hint me — taaki jo number
+     * owner pehle se dekh rahe the wo khoye nahi. (Bande ke hisaab se mahine ka overtime
+     * neeche "Overtime leaders" me pehle se hai.)
+     *
+     * Dono ek hi $facet me, do alag aggregate se nahi: ye poore office ki rows par chalta
+     * hai, aur ek hi baar scan karna sasta hai.
+     */
+    const todayStart = companyDayFromYMD(todayYMD);
+    const [teamOt] = await Attendance.aggregate([
       { $match: { date: { $gte: monthStart, $lte: monthEnd } } },
-      { $group: { _id: null, overtime: { $sum: '$overtimeMinutes' } } },
+      {
+        $facet: {
+          month: [{ $group: { _id: null, overtime: { $sum: '$overtimeMinutes' } } }],
+          // `date` company-day ka midnight instant hai, to aaj ki rows ki `date` theek
+          // isi ek value ke barabar hoti hai — range ki zaroorat nahi.
+          today: [{ $match: { date: todayStart } }, { $group: { _id: null, overtime: { $sum: '$overtimeMinutes' } } }],
+        },
+      },
     ]);
-    out.team.overtimeMinutes = teamOt[0]?.overtime ?? 0;
+    out.team.overtimeMinutes = teamOt?.today?.[0]?.overtime ?? 0;
+    out.team.overtimeMinutesMonth = teamOt?.month?.[0]?.overtime ?? 0;
   }
 
   // ── Expense viewers: month expense rollup ─────────────────
@@ -387,6 +438,24 @@ export async function buildDashboard(user) {
       // Only alongside the trend, so the card can't render a title over nothing.
       expenseMonthLabel: dailyExpenseTrend ? month.label : null, // the UI titles the chart from this
       pendingApprovalsCount, // real total (the list below is capped at 6 for preview)
+      /**
+       * ATTENDANCE-CORRECTION KI KATAAR (owner, 2 Dec 2026) — "Attendance rate" wale card
+       * ki jagah. Wo card neeche wale donut ko hi dohra raha tha (dono aaj ki hazri).
+       *
+       * SIRF UNHE JO FAISLA KAR SAKTE HAIN: ye kataar `approveRegularization` se khulti hai,
+       * jo `leadershipDashboard` se ALAG ijaazat hai. Bina is shart ke, aisa banda ginti
+       * dekhta jiske liye wo kataar khulti hi nahi — aur is file me yahi seekh pehle se
+       * likhi hai (pendingApprovals wali list par): aisi ginti jiska button mana kar de,
+       * koi ginti na hone se BURI hai. Jiske paas ijaazat nahi, uske payload me ye key
+       * aati hi nahi, aur UI us card ko render hi nahi karta.
+       *
+       * Mahine ka "attendance rate" JAAN-BOOJH KAR nahi liya: gair-hazri ki row DB me hoti
+       * hi nahi, to use ginne ke liye har bande ke apne working days nikaalne padte hain —
+       * naapa gaya, 680-1870 ms prati dashboard load. Ye ginti 52 ms hai.
+       */
+      ...(can(user, 'approveRegularization')
+        ? { correctionsPending: await Regularization.countDocuments({ status: 'PENDING' }) }
+        : {}),
       pendingApprovals: pendingApprovals.map((l) => ({
         id: l.id,
         name: l.user?.name ?? '—',

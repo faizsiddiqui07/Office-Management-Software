@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CalendarClock, Plus, Repeat, X } from 'lucide-react';
+import { CalendarClock, CalendarOff, Plus, Repeat, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AppDialog } from '@/components/glass/app-dialog';
@@ -86,6 +86,8 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
   // what every announcement did before this existed.
   const [schedYMD, setSchedYMD] = React.useState('');
   const [schedTime, setSchedTime] = React.useState('09:00');
+  // "Kab tak dikhe" — khaali chhodo to hamesha tangi rahegi (owner, 2 Dec 2026).
+  const [expYMD, setExpYMD] = React.useState('');
   const { data: roleOptions = [] } = useRoleOptions();
   const setRule = (patch) => setRecur((r) => ({ ...r, ...patch }));
   // Every list change is worked out INSIDE the updater, from the state react hands us.
@@ -135,6 +137,7 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
       const at = companyParts(derived ? null : announcement.publishAt);
       setSchedYMD(at.ymd);
       setSchedTime(at.hhmm || '09:00');
+      setExpYMD(companyParts(announcement.expiresAt).ymd);
     }
     if (open && !isEdit) {
       setTitle('');
@@ -146,6 +149,7 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
       setRecur(emptyRule());
       setSchedYMD('');
       setSchedTime('09:00');
+      setExpYMD('');
     }
   }, [open, isEdit, announcement]);
 
@@ -173,6 +177,9 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
         // both its publishAt and its notifiedAt, and it never rang again. Fixing a typo
         // before the first outing was enough to do it.
         ...(recur.type === 'NONE' ? { publishAt: schedYMD ? companyInstant(schedYMD, schedTime) : null } : {}),
+        // Us din ke AAKHIR tak — "5 Dec tak dikhe" ka matlab 5 Dec poora, 5 Dec ki subah
+        // nahi. Isliye 23:59, aur server ki shart `expiresAt > now` hai.
+        expiresAt: expYMD ? companyInstant(expYMD, '23:59') : null,
       };
       if (!isEdit) return api.post('/announcements', payload);
       // On edit, send only what actually changed. The activity log records the field
@@ -186,6 +193,7 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
         audienceRoles: announcement.audienceRoles || [],
         audienceUsers: (announcement.audienceUsers || []).map(String),
         publishAt: announcement.publishAt ? new Date(announcement.publishAt).toISOString() : null,
+        expiresAt: announcement.expiresAt ? companyInstant(companyParts(announcement.expiresAt).ymd, '23:59') : null,
         // Through the SAME two helpers the payload uses, so the only thing being compared is
         // the content. Hand-writing this shape beside the other one is how a one-word title
         // fix starts claiming "changed recurrence" — the comparison is JSON, so an extra key
@@ -335,6 +343,43 @@ export function CreateAnnouncementDialog({ announcement, open: openProp, onOpenC
             </p>
           </div>
         ) : null}
+
+        {/*
+          KAB TAK DIKHE (owner, 2 Dec 2026).
+
+          KYUN JODA: announcement ke paas khatam hone ka koi raasta tha hi nahi. DB me
+          `expiresAt` pehle se tha aur har visibility filter use dekhta bhi tha — bas use
+          SET karne ka koi tareeka UI me nahi tha, to har post hamesha ke liye tangi rehti
+          thi. Prod me naye bande ko paanch announcements dikhti thin aur sabse NAYI bhi do
+          mahine purani thi — jisme "Today ALL MUST WEAR BUILDIFIE T-SHIRT" aur "Work from
+          home — 2026-09-28" jaisi baatein aaj ki lagti thin.
+
+          KHAALI CHHODNA JAAN-BOOJH KAR DEFAULT HAI: jo baat khada niyam hai ("har Saturday
+          T-shirt", "Pick & Drop") use kabhi khatam nahi hona chahiye. Tareekh sirf us post
+          par daalo jo ek din/ek maukey ki hai.
+
+          US DIN KE AAKHIR TAK: "5 Dec tak" ka matlab 5 Dec poora hai, isliye payload me
+          23:59 jaata hai — warna us subah hi post gayab ho jaati.
+        */}
+        <div className="space-y-2 rounded-xl bg-foreground/[0.03] p-3 ring-1 ring-border/50">
+          <Label htmlFor="an-exp-date" className="flex items-center gap-1.5">
+            <CalendarOff className="size-3.5 text-muted-foreground" /> Show until (optional)
+          </Label>
+          <DatePicker
+            id="an-exp-date"
+            value={expYMD}
+            min={schedYMD || todayCompany}
+            onChange={setExpYMD}
+            clearable
+            placeholder="Keep showing it"
+            className="w-full bg-background/50 sm:max-w-[14rem]"
+          />
+          <p className="text-xs text-muted-foreground">
+            {expYMD
+              ? 'It disappears for everyone after that day — use this for a one-off notice, so it never reads as today’s news months later.'
+              : 'Leave it empty for a standing notice that should always be visible. Set a date for a one-off (“office closed on Monday”), so it doesn’t sit there for months.'}
+          </p>
+        </div>
 
         {/* Repeats — the same post going out again on a schedule: every week on a day,
             every month on a date, or every year on a month-and-date. Each time it goes

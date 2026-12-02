@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, Clock, TriangleAlert, Wrench } from 'lucide-react';
+import { CalendarDays, Clock, LayoutGrid, List, TriangleAlert, Wrench } from 'lucide-react';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { DataTable } from '@/components/glass/data-table';
 import { StatCard } from '@/components/glass/stat-card';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import { AttendanceStatusBadge, attendanceStatusText } from './attendance-status
 import { SelfieView } from './selfie-view';
 import { RegularizationDialog } from './regularization-dialog';
 import { TableSkeleton } from '@/components/glass/skeletons';
+import { AttendanceHeatmap } from './attendance-heatmap';
 import { PeriodFilter } from '@/components/glass/period-filter';
 import { resolvePeriod } from '@/lib/date-period';
 import { formatTime, formatDuration, formatDayLabel, companyYMD } from '@/lib/time';
@@ -120,6 +122,20 @@ export function AttendanceHistory() {
   // would pull every day a long-serving person has ever worked to draw ten rows.
   // Opens on the current month, exactly where the old month picker opened.
   const [period, setPeriod] = React.useState({ preset: 'this_month', from: '', to: '' });
+  /**
+   * TABLE YA MAHINA — owner ka faisla, 2 Dec 2026.
+   *
+   * "Jaise CEO & President wale role me attendance page me full month ka graph aata hai,
+   * waise hi jo-jo attendance lagata hai uske page me bhi — lekin SIRF USI ka data."
+   *
+   * Ye wahi `AttendanceHeatmap` hai jo kisi bande ke page (dossier) par pehle se chal rahi
+   * hai, aur wo WAHI array leti hai jo neeche ki table chhapti hai (`fill=true` se bhara
+   * hua `days`). Isliye jaali aur table kabhi alag jawab de hi nahi sakte — na koi naya
+   * request, na koi naya field, na backend me ek line.
+   *
+   * Table DEFAULT hai: jo roz dekhne ki cheez hai wo pehle, shakl waala jawab maang kar.
+   */
+  const [view, setView] = React.useState('table');
   const range = resolvePeriod(period);
 
   const { data, isLoading } = useQuery({
@@ -186,13 +202,41 @@ export function AttendanceHistory() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-medium text-muted-foreground">History</h3>
-        <PeriodFilter
-          value={period}
-          onChange={setPeriod}
-          presets={['this_month', 'last_month', 'last_3', 'custom']}
-          max={companyYMD(new Date())}
-          className="w-full sm:w-auto"
-        />
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          {/* Switcher ka dhaancha wahi hai jo kisi bande ke page par aur Calendar ke
+              Month/Agenda par hai — ek hi app me do alag tarah ke switcher nahi. */}
+          <div className="flex shrink-0 rounded-lg bg-muted/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => setView('table')}
+              aria-pressed={view === 'table'}
+              className={cn(
+                'inline-flex min-h-10 items-center gap-1 rounded-md px-3 py-1 text-xs font-medium sm:min-h-0 sm:px-2.5',
+                view === 'table' ? 'bg-background shadow-sm' : 'text-muted-foreground',
+              )}
+            >
+              <List className="size-3.5" /> Table
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('month')}
+              aria-pressed={view === 'month'}
+              className={cn(
+                'inline-flex min-h-10 items-center gap-1 rounded-md px-3 py-1 text-xs font-medium sm:min-h-0 sm:px-2.5',
+                view === 'month' ? 'bg-background shadow-sm' : 'text-muted-foreground',
+              )}
+            >
+              <LayoutGrid className="size-3.5" /> Month
+            </button>
+          </div>
+          <PeriodFilter
+            value={period}
+            onChange={setPeriod}
+            presets={['this_month', 'last_month', 'last_3', 'custom']}
+            max={companyYMD(new Date())}
+            className="w-full sm:w-auto"
+          />
+        </div>
       </div>
 
       {/* Never let a window quietly show less than it holds. */}
@@ -204,6 +248,11 @@ export function AttendanceHistory() {
 
       {isLoading ? (
         <TableSkeleton rows={6} cols={8} />
+      ) : view === 'month' ? (
+        /* Jaali ko POORI window chahiye, isliye `records` hi jaata hai — wahi array jo
+           table chhapti hai. Khaali din (Sunday, holiday, koi nahi aaya) server pehle se
+           bhej raha hai (`fill=true`), warna jaali me chhed dikhte. */
+        <AttendanceHeatmap days={records} from={range.from} to={range.to} />
       ) : (
         <DataTable
           columns={columns}

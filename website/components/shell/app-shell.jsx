@@ -107,6 +107,19 @@ export function AppShell({ children }) {
             disagree: the bar ran edge to edge while the page under it stopped at 1280px, so on
             anything wider than a laptop the content sat in a narrow column with a bar stretched
             over it. On a 4K screen that was more than a thousand empty pixels down each side. */}
+        {/*
+          BAAYEIN AUR DAYEIN KI AIR BARABAR (owner, 2 Dec 2026).
+
+          Pehle dono taraf `lg:px-8` (32px) tha, par baayein taraf SIDEBAR KA APNA 16px ka
+          padding bhi jud jaata tha (aside par `p-4`). Naapa gaya: sidebar ke card se content
+          tak 48px, aur content se dayein kinare tak sirf 32px — yaani baayein taraf DEDH
+          GUNA air, jo ek khaali patti ki tarah dikhti thi.
+
+          Isliye `lg` se aage padding alag-alag hai: baayein 16 (+ sidebar ka 16 = 32) aur
+          dayein 32. Ab dono taraf theek 32px. `lg` se neeche sidebar hota hi nahi (wo
+          `hidden lg:flex` hai), isliye wahan `px-4` / `sm:px-6` jaisa tha waisa hi hai —
+          chhedna wahan galat hota.
+        */}
         <main
           className={
             // Phone + chat: `main` frame ki bachi jagah bharta hai, aur `[&>*]` uske SEEDHE
@@ -118,8 +131,8 @@ export function AppShell({ children }) {
             // the column above. On the chat pane at phone width `max-sm:flex-1` already did
             // this job, for a different reason.
             appPane
-              ? 'w-full max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col max-sm:[&>*]:flex max-sm:[&>*]:min-h-0 max-sm:[&>*]:flex-1 max-sm:[&>*]:flex-col sm:flex-1 sm:px-6 sm:pb-6 sm:pt-4 lg:px-8'
-              : 'w-full flex-1 px-4 pb-6 pt-4 sm:px-6 lg:px-8'
+              ? 'w-full max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col max-sm:[&>*]:flex max-sm:[&>*]:min-h-0 max-sm:[&>*]:flex-1 max-sm:[&>*]:flex-col sm:flex-1 sm:px-6 sm:pb-6 sm:pt-4 lg:pl-4 lg:pr-8'
+              : 'w-full flex-1 px-4 pb-6 pt-4 sm:px-6 lg:pl-4 lg:pr-8'
           }
         >
           {children}

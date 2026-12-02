@@ -66,6 +66,41 @@
  */
 export const RELEASES = [
   {
+    id: '2026-12-02-attendance-month-view',
+    ymd: '2026-12-02',
+    // Gate nahi: apna hi mahina hai, aur ye page attendance lagane wale har bande ka hai.
+    title: 'Your attendance month, as a grid',
+    points: [
+      'The Attendance page now has a Table / Month toggle. Month draws your whole month as one grid — one square per day.',
+      'Colours tell the day apart at a glance: present, late, half day, leave, holiday, absent. Resting on a square shows that day’s timings.',
+      'The table is still there and still opens first — nothing you used has moved.',
+    ],
+  },
+  {
+    id: '2026-12-02-announcement-show-until',
+    ymd: '2026-12-02',
+    // Sirf announcement karne walon ko: baaki kisi ko ye form khulta hi nahi.
+    needs: 'postAnnouncements',
+    title: 'Give an announcement an end date',
+    points: [
+      'While posting an announcement you can now set “Show until”. After that day it stops showing by itself.',
+      'Until now a finished notice stayed up until someone remembered to delete it.',
+      'Leave it empty to keep showing it, exactly as before.',
+    ],
+  },
+  {
+    id: '2026-12-02-dashboard-tiles-clickable',
+    ymd: '2026-12-02',
+    // Ye tile sirf unhe dikhte hain jo poori team ka aankda dekh sakte hain.
+    needs: 'viewEveryone',
+    title: 'Tap a dashboard number to see who it is',
+    points: [
+      'The numbers on your dashboard are now links. Tapping “Present” opens Attendance with the list already filtered to present.',
+      'Same for On leave, Absent, Team overtime, Headcount, Corrections pending, Pending approvals and Open tasks — each lands on the page that holds those names, scrolled to the list.',
+      'Earlier the number was a dead end: you had to open the page and set the filter yourself.',
+    ],
+  },
+  {
     id: '2026-12-01-leave-month-chart',
     ymd: '2026-12-01',
     // Poori team ka data hai, isliye wahi ijaazat jo page ke us hisse par lagti hai.

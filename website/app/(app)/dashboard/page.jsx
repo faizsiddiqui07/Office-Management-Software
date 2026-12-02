@@ -13,10 +13,10 @@ import {
   ListTodo,
   Plane,
   TimerReset,
-  TrendingUp,
   UserCheck,
   Users,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -237,6 +237,15 @@ export default function DashboardPage() {
           >
             Team today
           </SectionTitle>
+          {/* HAR TILE AB DABANE LAYAK HAI (owner, 2 Dec 2026) — jo aankda tile par likha hai,
+              wo jahan khul kar dikhta hai wahin le jaata hai. Team wale chaaron Attendance ke
+              "Everyone" tab par jaate hain aur `status=` se wahi chhaanti pehle se lagi milti
+              hai; filter ke naam wahi hain jo everyone-tab pehle se samajhta hai (do shabdkosh
+              nahi banaye). `jump=1` aate hi neeche table tak khisak deta hai — warna phone par
+              badlaav screen se hi bahar hota hai.
+
+              Overtime par koi chhaanti nahi: us roop me "overtime wale log" naam ka filter hai
+              hi nahi, aur jhootha banane se behtar hai ki poora din khul jaye. */}
           {/* Phone par DO-DO ki kataar (owner, 20 Nov 2026). Pehle ek-ek karke aate the,
               to chaar tile me poora pehla screen bhar jaata tha aur neeche kuch dikhta
               hi nahi tha. `tightOnPhone` sirf phone par padding/icon/figure chhota
@@ -244,96 +253,42 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard
               tightOnPhone
+              href="/attendance?tab=everyone&status=present&jump=1"
               label="Present"
               value={`${team.present}/${team.total}`}
               icon={Users}
               tone="success"
               hint={[team.late ? `${team.late} late` : '', team.awaited ? `${team.awaited} not in yet` : ''].filter(Boolean).join(' · ') || 'incl. late check-ins'}
             />
-            <StatCard tightOnPhone label="On leave" value={team.onLeave} icon={Plane} tone="info" />
-            <StatCard tightOnPhone label="Absent" value={team.absent} icon={CalendarDays} tone={team.absent ? 'destructive' : 'default'} />
-            <StatCard tightOnPhone label="Team overtime" value={formatDuration(team.overtimeMinutes || 0)} icon={TimerReset} tone="default" hint="this month" />
+            <StatCard tightOnPhone href="/attendance?tab=everyone&status=onleave&jump=1" label="On leave" value={team.onLeave} icon={Plane} tone="info" />
+            <StatCard tightOnPhone href="/attendance?tab=everyone&status=absent&jump=1" label="Absent" value={team.absent} icon={CalendarDays} tone={team.absent ? 'destructive' : 'default'} />
+            {/* AAJ KA overtime, mahine ka nahi (owner, 2 Dec 2026) — baaki teenon tile
+                ki tarah. Pehle yahan mahine ka jod dikhta tha, jabki section "Team today"
+                kehta hai. Mahine wala number khoya nahi: wo hint me chala gaya.
+
+                Hint me "today" NAHI likha (owner ne hatwaya): section ka naam hi "Team
+                today" hai aur baaki teen tile bhi bina kisi label ke aaj ke hain. Isliye
+                hint sirf tab aata hai jab mahine ka koi aankda ho. */}
+            <StatCard
+              tightOnPhone
+              href="/attendance?tab=everyone&jump=1"
+              label="Team overtime"
+              value={formatDuration(team.overtimeMinutes || 0)}
+              icon={TimerReset}
+              tone="default"
+              hint={team.overtimeMinutesMonth ? `${formatDuration(team.overtimeMinutesMonth)} this month` : undefined}
+            />
           </div>
         </section>
       ) : null}
 
-      {/* Expenses snapshot — month total + categories for every expense viewer. (The
-          old `&& !analytics` gate made this DEAD CODE for the admin manager, who also
-          holds leadershipDashboard; the trend chart below complements, not repeats, it.) */}
-      {expenses ? (
-        <section className="space-y-3">
-          <SectionTitle action={<Link href="/expenses" className="text-sm font-medium text-primary hover:underline">Manage →</Link>}>
-            Expenses this month
-          </SectionTitle>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <StatCard label="Total spend" value={formatMoney(expenses.monthTotal)} icon={Wallet} tone="default" hint={`${expenses.count} entries`} />
-            <GlassCard className="p-5 lg:col-span-2">
-              <p className="mb-3 text-sm font-medium text-muted-foreground">Top categories</p>
-              {expenses.byCategory.length ? (
-                <ul className="space-y-2.5">
-                  {expenses.byCategory.map((c) => (
-                    <li key={c.category} className="flex items-center justify-between text-sm">
-                      <span>{categoryLabel(c.category)}</span>
-                      <span className="font-medium tabular-nums">{formatMoney(c.total)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">No expenses recorded yet this month.</p>
-              )}
-            </GlassCard>
-          </div>
-        </section>
-      ) : null}
+      {/* SECTION KA KRAM (owner, 2 Dec 2026). Upar se neeche: Team today → Leaderboards
+          → Company analytics → Who’s out → Expenses this month.
 
-      {/* Who's out — everyone, so "is X in today?" needs no page hop. Two plain rows:
-          who's away TODAY, and who's away in the NEXT 7 DAYS. */}
-      {whosOut ? (
-        <section className="space-y-3">
-          <SectionTitle>Who’s out</SectionTitle>
-          <GlassCard className="space-y-4 p-5">
-            <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Today</p>
-              {whosOut.officeWfh ? (
-                <p className="inline-flex items-center gap-2 text-sm">
-                  <Home className="size-4 text-primary" />
-                  <span className="font-medium">Whole office is working from home.</span>
-                </p>
-              ) : whosOut.onLeave.length || whosOut.wfh.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {whosOut.onLeave.map((p, i) => (
-                    <span key={`l-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-warning/12 px-2.5 py-1 text-xs font-medium text-amber-600 ring-1 ring-warning/25 dark:text-amber-300">
-                      {p.name} <span className="opacity-70">· {requestTypeLabel(p.type)}</span>
-                    </span>
-                  ))}
-                  {whosOut.wfh.map((name, i) => (
-                    <span key={`w-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                      <Home className="size-3" /> {name} <span className="opacity-70">· WFH</span>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Everyone’s in.</p>
-              )}
-            </div>
-
-            {whosOut.upcoming?.length ? (
-              <div className="border-t border-border/50 pt-3">
-                <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Next 7 days</p>
-                <ul className="space-y-1 text-sm">
-                  {whosOut.upcoming.map((p, i) => (
-                    <li key={i} className="flex flex-wrap items-baseline gap-x-1.5">
-                      <span className="font-medium">{p.name}</span>
-                      <span className="text-muted-foreground">— {requestTypeLabel(p.type)} from {fmtDate(p.startYMD)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </GlassCard>
-        </section>
-      ) : null}
-
+          Pehle paison wala dabba team ke theek baad aata tha aur poore office ka haal
+          (headcount, attendance rate, pending approvals, open tasks) bahut neeche chala
+          jaata tha — jabki roz ki pehli nazar wahi maangti hai. Leaderboards sabse upar
+          isliye ki wo har kisi ko dikhte hain, analytics sirf leadership ko. */}
       {/* Leaderboards — shown to everyone, no restriction */}
       <Leaderboards data={leaderboards} />
 
@@ -347,17 +302,29 @@ export default function DashboardPage() {
               yaani sirf inhe dekhne me char screen scroll. `tightOnPhone` sirf phone par padding,
               icon aur ank chhota karta hai; laptop par tile poore ke poore rehte hain. */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <StatCard tightOnPhone label="Headcount" value={analytics.headcount} icon={Users} tone="default" hint="active employees" />
+            <StatCard tightOnPhone href="/users" label="Headcount" value={analytics.headcount} icon={Users} tone="default" hint="active employees" />
+            {/* "Attendance rate" yahan se HATA (owner, 2 Dec 2026): wo neeche wale
+                "Today's attendance" donut ko hi dohra raha tha — dono aaj ki hazri.
+                Uski jagah correction wali kataar, jo dashboard par kahin nahi dikhti thi.
+
+                Server ye ginti SIRF unhe bhejta hai jinke paas `approveRegularization` hai
+                (wo `leadershipDashboard` se alag hai), isliye yahan `!== undefined` ki
+                jaanch hai — jiske liye wo kataar khulti hi nahi, use ginti bhi nahi dikhti.
+                Bagal wala "Pending approvals" SIRF chhutti ka hai; ye doosri kataar hai. */}
+            {analytics.correctionsPending !== undefined ? (
+              <StatCard
+                tightOnPhone
+                href="/approvals?kind=regularizations"
+                label="Corrections pending"
+                value={analytics.correctionsPending}
+                icon={Wrench}
+                tone={analytics.correctionsPending ? 'warning' : 'default'}
+                hint="attendance fixes"
+              />
+            ) : null}
             <StatCard
               tightOnPhone
-              label="Attendance rate"
-              value={`${analytics.attendanceRate}%`}
-              icon={TrendingUp}
-              tone="success"
-              hint={analytics.breakdown?.awaited ? `${analytics.breakdown.awaited} not in yet` : 'present today'}
-            />
-            <StatCard
-              tightOnPhone
+              href="/approvals?kind=leaves"
               label="Pending approvals"
               value={analytics.pendingApprovalsCount ?? analytics.pendingApprovals.length}
               icon={Inbox}
@@ -366,6 +333,7 @@ export default function DashboardPage() {
             />
             <StatCard
               tightOnPhone
+              href="/todo?tab=assigned&view=all&jump=1"
               label="Open tasks"
               value={analytics.openTasks}
               icon={ListTodo}
@@ -447,6 +415,83 @@ export default function DashboardPage() {
               )}
             </GlassCard>
             ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Who's out — everyone, so "is X in today?" needs no page hop. Two plain rows:
+          who's away TODAY, and who's away in the NEXT 7 DAYS. */}
+      {whosOut ? (
+        <section className="space-y-3">
+          <SectionTitle>Who’s out</SectionTitle>
+          <GlassCard className="space-y-4 p-5">
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Today</p>
+              {whosOut.officeWfh ? (
+                <p className="inline-flex items-center gap-2 text-sm">
+                  <Home className="size-4 text-primary" />
+                  <span className="font-medium">Whole office is working from home.</span>
+                </p>
+              ) : whosOut.onLeave.length || whosOut.wfh.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {whosOut.onLeave.map((p, i) => (
+                    <span key={`l-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-warning/12 px-2.5 py-1 text-xs font-medium text-amber-600 ring-1 ring-warning/25 dark:text-amber-300">
+                      {p.name} <span className="opacity-70">· {requestTypeLabel(p.type)}</span>
+                    </span>
+                  ))}
+                  {whosOut.wfh.map((name, i) => (
+                    <span key={`w-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                      <Home className="size-3" /> {name} <span className="opacity-70">· WFH</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Everyone’s in.</p>
+              )}
+            </div>
+
+            {whosOut.upcoming?.length ? (
+              <div className="border-t border-border/50 pt-3">
+                <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Next 7 days</p>
+                <ul className="space-y-1 text-sm">
+                  {whosOut.upcoming.map((p, i) => (
+                    <li key={i} className="flex flex-wrap items-baseline gap-x-1.5">
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-muted-foreground">— {requestTypeLabel(p.type)} from {fmtDate(p.startYMD)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </GlassCard>
+        </section>
+      ) : null}
+
+      {/* Expenses snapshot — month total + categories for every expense viewer. (The
+          old `&& !analytics` gate made this DEAD CODE for the admin manager, who also
+          holds leadershipDashboard; the trend chart below complements, not repeats, it.) */}
+      {expenses ? (
+        <section className="space-y-3">
+          <SectionTitle action={<Link href="/expenses" className="text-sm font-medium text-primary hover:underline">Manage →</Link>}>
+            Expenses this month
+          </SectionTitle>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <StatCard label="Total spend" value={formatMoney(expenses.monthTotal)} icon={Wallet} tone="default" hint={`${expenses.count} entries`} />
+            <GlassCard className="p-5 lg:col-span-2">
+              <p className="mb-3 text-sm font-medium text-muted-foreground">Top categories</p>
+              {expenses.byCategory.length ? (
+                <ul className="space-y-2.5">
+                  {expenses.byCategory.map((c) => (
+                    <li key={c.category} className="flex items-center justify-between text-sm">
+                      <span>{categoryLabel(c.category)}</span>
+                      <span className="font-medium tabular-nums">{formatMoney(c.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No expenses recorded yet this month.</p>
+              )}
+            </GlassCard>
           </div>
         </section>
       ) : null}

@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useCalm } from '@/lib/lite-mode';
 
@@ -25,8 +26,18 @@ const toneIcon = {
  *                     (Owner ka faisla 20 Nov 2026 — dashboard ke "Team today" tile.)
  *
  * Dono ek saath dene ki zaroorat nahi: `compact` upar bhaari padta hai.
+ *
+ * `href` (owner, 2 Dec 2026) — tile ko dabane layak bana deta hai: poora card ek link ban
+ * jaata hai jo us jagah le jaata hai jahan wahi aankda khul kar dikhta hai ("Present" se
+ * Attendance ka Everyone tab, "Open tasks" se To-Do, waghairah). Bina `href` ke tile bilkul
+ * pehle jaisa hai — koi hover, koi cursor, koi focus ring nahi — taaki jo tile kahin nahi
+ * jaate wo dabane layak dikhein hi nahi.
+ *
+ * LINK ANDAR NAHI, BAAHAR: `<Link>` poore motion.div ko lapet-ta hai. Andar daalne par
+ * sirf likhawat clickable hoti aur card ka khaali hissa nahi — yaani ungli ko nishaana
+ * lagana padta. `block` isliye ki link apne aap me grid ka khaana bhar sake.
  */
-export function StatCard({ label, value, icon: Icon, hint, tone = 'default', trend, compact = false, tightOnPhone = false, className }) {
+export function StatCard({ label, value, icon: Icon, hint, tone = 'default', trend, compact = false, tightOnPhone = false, className, href }) {
   // Ek jagah tay, taaki chhe jagah `compact ? … : tight ? … : …` na likhna pade.
   const pick = (full, phone, small) => (compact ? small : tightOnPhone ? phone : full);
   const reduce = useReducedMotion();
@@ -56,12 +67,17 @@ export function StatCard({ label, value, icon: Icon, hint, tone = 'default', tre
         ? 'text-destructive'
         : 'text-muted-foreground';
 
-  return (
+  const card = (
     <motion.div
       initial={calm ? false : { opacity: 0, y: 10 }}
       animate={reduce ? undefined : { opacity: 1, y: 0 }}
       transition={{ duration: still ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className={cn('glass glass-highlight rounded-2xl', pick('p-5', 'p-3.5 sm:p-5', 'p-4'), className)}
+      className={cn(
+        'glass glass-highlight rounded-2xl',
+        pick('p-5', 'p-3.5 sm:p-5', 'p-4'),
+        href && 'h-full transition-colors hover:bg-foreground/[0.06]',
+        className,
+      )}
     >
       <div className={cn('flex items-start justify-between', pick('gap-3', 'gap-2 sm:gap-3', 'gap-2'))}>
         <div className="min-w-0 space-y-1">
@@ -100,5 +116,16 @@ export function StatCard({ label, value, icon: Icon, hint, tone = 'default', tre
         </div>
       )}
     </motion.div>
+  );
+
+  if (!href) return card;
+  return (
+    <Link
+      href={href}
+      aria-label={`${label}: ${value}`}
+      className="block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      {card}
+    </Link>
   );
 }

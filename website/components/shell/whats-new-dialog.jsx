@@ -148,7 +148,11 @@ export function WhatsNewDialog() {
     return RELEASES.filter(
       (r) =>
         !seen.has(r.id)
-        && (!joinedYMD || !r.ymd || r.ymd >= joinedYMD)
+        // STRICTLY aage ka, usi din ka bhi nahi (owner, 2 Dec 2026). Pehle `>=` tha, to jis
+        // din account bana usi din koi update live hua ho to naye bande ko pehli hi baar
+        // khulte hi wo card mil jaata tha. Owner ka kehna: "kholte hi itna sab saamne aa
+        // jayega to wo dar jaega." Ab pehla din bilkul khaali — khabar agle update se.
+        && (!joinedYMD || !r.ymd || r.ymd > joinedYMD)
         // Jiska waqt abhi nahi aaya wo abhi nahi dikhta. Dono taraf ek hi roop
         // ('YYYY-MM-DD HH:mm', company time), isliye seedhi akshar-tulna kaafi hai.
         && (!r.liveAt || r.liveAt <= nowHM)
