@@ -40,7 +40,7 @@ async function ensureSeeded() {
 // page then belongs to the CEO's edits, so later wording fixes can't ride the seed. This
 // applies them by EXACT-matching the old default text — a rule the CEO has since edited (its
 // text differs) is left untouched. Version-gated so it runs once per bump.
-const RULES_TEXT_VERSION = 9;
+const RULES_TEXT_VERSION = 10;
 const RULE_TEXT_UPDATES = [
   // 2026-10-12: off-day par poora din overtime — to 'anything before that is not overtime'
   // ab sirf aam kaam ke din ke liye sach hai.
@@ -88,6 +88,14 @@ const RULE_TEXT_UPDATES = [
     from: 'Seniors can assign tasks to their team. Only ASSIGNED tasks earn or cut points — your personal to-dos never affect points.',
     to: 'Seniors can assign tasks to their team. Only ASSIGNED tasks earn or cut points — and only if the CEO & President can see the task: they assigned it themselves, or at least one of them is TAGGED on it. If a senior assigns work to a junior WITHOUT tagging a CEO/President, that task earns no points either. Personal to-dos never affect points.',
   },
+  // 2026-12-03: ek-hafte wale rule ka pehla draft chhota kiya (owner: "kafi bada hai").
+  // Ye entry sirf tab kaam karti hai jab wo lamba draft DB me pahunch chuka ho; agar
+  // nahi pahuncha to kuch nahi milta aur neeche RULE_ADDITIONS seedha chhota text daal
+  // deta hai. Dono raaste ek hi jagah pahunchte hain, isliye ye dono-taraf surakshit hai.
+  {
+    from: 'Give at least ONE WEEK’s notice for planned leave — apply seven days or more before the first day you want off, so your work can be covered while you are away. A request made with less notice may be refused. Sudden illness or a genuine emergency is the exception: apply as soon as you can, even on the day itself. Applies from 3 December 2026.',
+    to: 'Apply for planned leave at least ONE WEEK in advance. A short-notice request may be refused. Sudden illness or an emergency is the exception — apply as soon as you can.',
+  },
 ];
 // Rules that did NOT exist when the page was first seeded. The seed runs once, so a brand
 // new rule can't ride it — it has to be appended to the section it belongs to. Matched by
@@ -118,9 +126,10 @@ const RULE_ADDITIONS = [
   // Owner ka faisla: ye SIRF planned chhutti par hai. Achaanak bimari ya emergency ko
   // chhoot hai — warna rule page wo baat kehta jo asliyat me chalti hi nahi (code khud
   // backdated sick leave ko aam maanta hai, aur uski absence penalty hata deta hai).
+  // Owner ne pehla draft padh kar kaha "kafi bada hai" — isliye teen chhote waaky.
   {
     section: 'Leaves',
-    text: 'Give at least ONE WEEK’s notice for planned leave — apply seven days or more before the first day you want off, so your work can be covered while you are away. A request made with less notice may be refused. Sudden illness or a genuine emergency is the exception: apply as soon as you can, even on the day itself. Applies from 3 December 2026.',
+    text: 'Apply for planned leave at least ONE WEEK in advance. A short-notice request may be refused. Sudden illness or an emergency is the exception — apply as soon as you can.',
   },
 ];
 

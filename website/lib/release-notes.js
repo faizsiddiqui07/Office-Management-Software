@@ -71,10 +71,8 @@ export const RELEASES = [
     // Gate NAHI: ye policy poore office par lagu hoti hai, to sabko padhni chahiye.
     title: 'Plan your leave a week ahead',
     points: [
-      'Planned leave now needs at least ONE WEEK’s notice — apply seven days or more before the first day you want off.',
-      'A request made with less notice may be refused, so the work can be covered while you are away.',
-      'Sudden illness or a genuine emergency is the exception: apply as soon as you can.',
-      'The full wording is on the Rules page, under Leaves.',
+      'Planned leave now needs one week’s notice — a short-notice request may be refused.',
+      'Sudden illness or an emergency is the exception: apply as soon as you can.',
     ],
   },
   {
