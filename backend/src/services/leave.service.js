@@ -946,13 +946,28 @@ export async function decideLeave(approver, id, decision, note, { replaceAttenda
     // transaction, because only approved days count towards it — without this, several
     // pending requests could each be approved and quietly pass the cap.
     if (wfh) {
-      // The date is re-checked HERE, not just when it was asked for. A request left
-      // sitting in the queue until after its day has passed must not be approvable:
-      // marking a past day as worked-from-home would silently rewrite an absence that
-      // has already been counted everywhere.
-      if (fresh.startYMD < ymdInTz(new Date())) {
-        throw httpError(400, 'WFH_PAST_DATE', `That day (${fresh.startYMD}) has already passed — reject this request instead.`);
-      }
+      // NIKLE HUE DIN KI WFH BHI APPROVE HOTI HAI (owner ka faisla, 3 Dec 2026).
+      //
+      // Pehle yahan ek rok thi: `startYMD < aaj` par WFH_PAST_DATE — "that day has already
+      // passed, reject this instead". Soch ye thi ki beete din ko "ghar se kaam kiya" likh
+      // dena us din ki gair-hazri chupchap mita dega.
+      //
+      // Par asli nuksaan ULTA nikla. Priyanshi ne 23 Nov raat ko 24 Nov ke liye WFH maanga;
+      // approver ne dekha par faisla nahi liya; 24 Nov nikal gaya. Natija: us din ki koi
+      // attendance row nahi bani (gair-hazri ki row banti hi nahi), engine ne use ABSENT
+      // samajh kar −10 (`auto_absent · 2026-11-24`) kaat liye, aur punctual streak bhi tod
+      // di. Yaani approver ki der ka khamiyaza employee ne bhara — aur rok ki wajah se use
+      // theek karne ka koi raasta hi nahi bacha tha. Reject karna jhooth hota: usne kaam
+      // kiya tha.
+      //
+      // Ab purana din bhi approve hota hai. Jo "chupchap rewrite" ka dar tha wo ab sach me
+      // nahi hota, kyunki neeche (post-commit) points ka hisaab bhi chalta hai — absence
+      // penalty hat jaati hai, streak dobara ginti hai, perfect-month dobara socha jaata
+      // hai. SHEET AUR LEDGER DONO EK SAATH badalte hain, ya koi nahi.
+      //
+      // Teen rok waise hi bani hui hain, aur wahi kaafi hain: markAttendanceWFH us din ko
+      // haath nahi lagata jis par wo SACH ME aaye the (`checkInAt`), jo holiday/weekly-off
+      // hai, ya jo pehle se WFH hai.
       const { used, cap } = await wfhUsage(fresh.user, year);
       if (used >= cap) {
         throw httpError(400, 'WFH_CAP_REACHED', `They have already used all ${cap} work-from-home days for this year — reject this one.`);
@@ -1006,9 +1021,35 @@ export async function decideLeave(approver, id, decision, note, { replaceAttenda
     return fresh;
   });
 
-  // Points reconciliation for an approved leave (best-effort, post-commit like every other
-  // bonus hook). WFH is a worked day — none of this applies to it.
-  if (!wfh) {
+  // Points reconciliation after an approval (best-effort, post-commit like every other
+  // bonus hook).
+  //
+  // WFH KA APNA HISAAB (3 Dec 2026). Pehle yahan likha tha "WFH is a worked day — none of
+  // this applies to it", aur poora block `if (!wfh)` ke peeche tha. Wo baat tab tak theek
+  // thi jab WFH sirf AAJ ya AAGE ke din ke liye approve ho sakti thi: aane wale din par
+  // koi absence penalty hoti hi nahi, to hataane ko kuch nahi tha.
+  //
+  // Jaise hi purane din ki approval kholi (upar wali rok hatai), wahi line ek chupke
+  // bug ban jaati: sheet par "ghar se kaam kiya" likha hota aur ledger me "Absent −10"
+  // pada rehta — do jagah do sach. Isliye WFH ko utna hisaab milta hai jitna use chahiye,
+  // na zyada:
+  //   • reconcileAbsence — ab us din par WFH ki row hai, to absence penalty hat jaati hai.
+  //     Ye likho-ya-mitao wala helper hai (sirf mitane wala `clearAbsencePenalty` nahi),
+  //     isliye THEEK YAHI call cancel par ulta kaam kar deti hai (row hatt gayi → gair-
+  //     hazri wapas, agar din sach me gair-hazri ka hai). Aaj/aage ke din par ye khud hi
+  //     kuch nahi karta (`dateYMD >= today` par nikal jaata hai), to purane raaste par
+  //     koi farak nahi padta.
+  //   • markStreaksStale — bina-wajah gair-hazri streak TODTI hai, WFH ka din neutral hai.
+  //     To wo tooti hui run ab jodni padegi; scan khud se nahi dekhega.
+  //   • reconcilePerfectMonth — ek absent din WFH ban jaane se poora mahina perfect ban
+  //     sakta hai. Band ho chuke mahine par hi chalta hai, chalu mahine par no-op.
+  // `reconcileNoLeaveMonth` JAAN-BOOJH KAR nahi: WFH chhutti nahi hai, aur wo award use
+  // ginta hi nahi (`type: { $ne: 'WFH' }`) — bulana bemaani hota.
+  if (wfh) {
+    try { await reconcileAbsence(result.user, result.startYMD); } catch (e) { console.error('wfh absence reconcile (approve) failed', e?.message); }
+    try { await markStreaksStale(); } catch (e) { console.error('wfh streak-stale (approve) failed', e?.message); }
+    try { await reconcilePerfectMonth(result.user, result.startYMD.slice(0, 7)); } catch (e) { console.error('wfh perfect reconcile (approve) failed', e?.message); }
+  } else {
     // A half-day's late penalty follows its worked half. If they had checked in before
     // this approval, the status was re-judged inside the txn (morning half: never late;
     // afternoon half: due at the midpoint) — bring the ledger to what the record now says:
@@ -1444,9 +1485,20 @@ export async function cancelLeave(viewer, id) {
   // below, so cancelling a WFH day left the streak frozen on a day that no longer existed.
   try { await markStreaksStale(); } catch (e) { console.error('leave streak-stale (cancel) failed', e?.message); }
 
-  // Points reconciliation after a cancel (best-effort, post-commit). WFH was a worked day,
-  // never leave — none of this applies to it.
-  if (!isWFH(result.type)) {
+  // Points reconciliation after a cancel (best-effort, post-commit).
+  //
+  // WFH KA ULTA (3 Dec 2026) — approve wale hisaab ka jod. Purani WFH approve ho sakti hai,
+  // to purani WFH CANCEL bhi ho sakti hai: uski row hat jaati hai (revertAttendanceOnLeave)
+  // aur wo din phir se bina-wajah gair-hazri ban jaata hai. Agar yahan kuch na kiya jaaye
+  // to approve par hataya hua −absentDay wapas nahi aata — yaani ek approve-phir-cancel se
+  // penalty hamesha ke liye maaf ho jaati. Wahi `reconcileAbsence` dono taraf chalta hai:
+  // wo asli haalat padh kar likhta YA mitata hai, isliye seedha wapas ja sakta hai.
+  // (`markStreaksStale` upar dono ke liye pehle se chal raha hai, aur `reconcileNoLeaveMonth`
+  // yahan bhi bemaani hai — WFH chhutti nahi hai.)
+  if (isWFH(result.type)) {
+    try { await reconcileAbsence(result.user, result.startYMD); } catch (e) { console.error('wfh absence reconcile (cancel) failed', e?.message); }
+    try { await reconcilePerfectMonth(result.user, result.startYMD.slice(0, 7)); } catch (e) { console.error('wfh perfect reconcile (cancel) failed', e?.message); }
+  } else {
     // A half-day cancelled over a real check-in was re-judged as a full day inside the
     // txn — the late penalty must say the same thing the record now does.
     if (result.halfDay) {

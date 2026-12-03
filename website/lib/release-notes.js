@@ -66,6 +66,31 @@
  */
 export const RELEASES = [
   {
+    id: '2026-12-03-leave-week-notice',
+    ymd: '2026-12-03',
+    // Gate NAHI: ye policy poore office par lagu hoti hai, to sabko padhni chahiye.
+    title: 'Plan your leave a week ahead',
+    points: [
+      'Planned leave now needs at least ONE WEEK’s notice — apply seven days or more before the first day you want off.',
+      'A request made with less notice may be refused, so the work can be covered while you are away.',
+      'Sudden illness or a genuine emergency is the exception: apply as soon as you can.',
+      'The full wording is on the Rules page, under Leaves.',
+    ],
+  },
+  {
+    id: '2026-12-03-wfh-past-approve',
+    ymd: '2026-12-03',
+    // WFH ka faisla sirf owner tier leta hai (isOwnerRole). `needs` ek permission maangta
+    // hai, aur `manageSettings` theek usi teen logon ke paas hai — isliye wahi gate.
+    needs: 'manageSettings',
+    title: 'A work-from-home day can be approved after it has passed',
+    points: [
+      'A WFH request left pending past its own day used to be impossible to approve — the only option was to reject it, which was untrue if the person had worked.',
+      'It can now be approved whenever you get to it.',
+      'Approving it also puts the points right: that day’s absence penalty is removed and the punctual streak is counted again.',
+    ],
+  },
+  {
     id: '2026-12-02-attendance-month-view',
     ymd: '2026-12-02',
     // Gate nahi: apna hi mahina hai, aur ye page attendance lagane wale har bande ka hai.

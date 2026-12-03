@@ -40,7 +40,7 @@ async function ensureSeeded() {
 // page then belongs to the CEO's edits, so later wording fixes can't ride the seed. This
 // applies them by EXACT-matching the old default text — a rule the CEO has since edited (its
 // text differs) is left untouched. Version-gated so it runs once per bump.
-const RULES_TEXT_VERSION = 8;
+const RULES_TEXT_VERSION = 9;
 const RULE_TEXT_UPDATES = [
   // 2026-10-12: off-day par poora din overtime — to 'anything before that is not overtime'
   // ab sirf aam kaam ke din ke liye sach hai.
@@ -113,6 +113,14 @@ const RULE_ADDITIONS = [
   {
     section: 'Attendance & Timing',
     text: 'Working the AFTERNOON half of a half-day leave: you are due at {afternoonStart} sharp — there is no grace. Check in after it and −{lateArrivalPoints} point(s) are cut, and −{lateArrivalPoints} more at every hour mark after that ({afternoonMarks}) until you have checked in — right up to your end time. Working the MORNING half of a half-day is never counted late. Applies from 13 September 2026.',
+  },
+  // 2026-12-03: chhutti ki khabar kam se kam ek hafta pehle (owner ka naya niyam).
+  // Owner ka faisla: ye SIRF planned chhutti par hai. Achaanak bimari ya emergency ko
+  // chhoot hai — warna rule page wo baat kehta jo asliyat me chalti hi nahi (code khud
+  // backdated sick leave ko aam maanta hai, aur uski absence penalty hata deta hai).
+  {
+    section: 'Leaves',
+    text: 'Give at least ONE WEEK’s notice for planned leave — apply seven days or more before the first day you want off, so your work can be covered while you are away. A request made with less notice may be refused. Sudden illness or a genuine emergency is the exception: apply as soon as you can, even on the day itself. Applies from 3 December 2026.',
   },
 ];
 

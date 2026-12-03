@@ -61,6 +61,7 @@ export const DEFAULT_RULE_SECTIONS = [
       { text: 'Out of these, use up to 12 freely through the year.' },
       { text: 'The leaves above 12 — normally 6 — are your savings: whatever you do NOT use out of them by year end is paid back as a separate incentive, for exactly that many days (6 left = 6 days of incentive, 5 left = 5, and so on).' },
       { text: 'Apply for leave IN ADVANCE from the Leaves page. Leave is deducted only when it is approved.' },
+      { text: 'Give at least ONE WEEK’s notice for planned leave — apply seven days or more before the first day you want off, so your work can be covered while you are away. A request made with less notice may be refused. Sudden illness or a genuine emergency is the exception: apply as soon as you can, even on the day itself. Applies from 3 December 2026.' },
       { text: 'A half-day leave costs half a day from your balance.' },
       { text: 'Take no leave in a whole month and you earn +{noLeavePoints} bonus points when that month ends.' },
     ],
