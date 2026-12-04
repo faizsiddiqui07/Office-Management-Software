@@ -4,6 +4,7 @@ import { publishDueAnnouncements, announceRecurring } from './announcement.servi
 import { maybeRunDayCloseDigest } from './dayDigest.service.js';
 import { runTaskReminders, runOwnReminders } from './taskReminder.service.js';
 import { pruneOldChats } from './chat.service.js';
+import { pruneOldSelfies } from './selfieRetention.service.js';
 import { runSetupTasks } from '../app.js';
 
 /**
@@ -20,7 +21,7 @@ import { runSetupTasks } from '../app.js';
  * must never error out.
  */
 export async function runScheduledJobs() {
-  const jobs = { setup: 'ok', bonus: 'ok', birthdays: 'ok', announcements: 'ok', recurring: 'ok', dayDigest: 'ok', taskReminders: 'ok', ownReminders: 'ok', chatPrune: 'ok' };
+  const jobs = { setup: 'ok', bonus: 'ok', birthdays: 'ok', announcements: 'ok', recurring: 'ok', dayDigest: 'ok', taskReminders: 'ok', ownReminders: 'ok', chatPrune: 'ok', selfiePrune: 'ok' };
   const tickNow = new Date();
   const settled = await Promise.allSettled([
     // Seed/migration/repair maintenance (system roles, role migrations, admin-lockout
@@ -51,8 +52,11 @@ export async function runScheduledJobs() {
     // Purani chat hatana — sirf tab jab owner ne retention chaalu kiya ho. Band haalat
     // me ye ek Setting padh kar wapas aa jaata hai, isliye har tick par bhi sasta hai.
     pruneOldChats(),
+    // Saal bhar purani selfie S3 se hatana (owner, 4 Dec 2026). Record kahin nahi jaata —
+    // sirf photo. Khaali din par ye ek indexed query hai, isliye har tick par bhi sasta.
+    pruneOldSelfies(tickNow),
   ]);
-  const keys = ['setup', 'bonus', 'birthdays', 'announcements', 'recurring', 'dayDigest', 'taskReminders', 'ownReminders', 'chatPrune'];
+  const keys = ['setup', 'bonus', 'birthdays', 'announcements', 'recurring', 'dayDigest', 'taskReminders', 'ownReminders', 'chatPrune', 'selfiePrune'];
   settled.forEach((r, i) => {
     if (r.status === 'rejected') {
       jobs[keys[i]] = r.reason?.message || 'error';

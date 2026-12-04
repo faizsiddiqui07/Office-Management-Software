@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, ExternalLink, Loader2, MapPin } from 'lucide-react';
+import { Camera, ExternalLink, ImageOff, Loader2, MapPin } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatFullDate } from '@/lib/time';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ZoomableImage } from '@/components/ui/zoomable-image';
@@ -40,10 +41,28 @@ import { ZoomableImage } from '@/components/ui/zoomable-image';
  * chale jaate, chahe dekhne wale ko zaroorat ho ya na ho. Link par wo tabhi jaate hain
  * jab koi jaan-bujh kar tap kare.
  */
+/**
+ * Ek coordinate padho — ya `NaN` lauta do.
+ *
+ * Seedha `Number(x)` kaafi NAHI hai: `Number(null)` **0** hota hai, aur 0 ek poori tarah
+ * jaayaz latitude hai. Yaani khaali field wala record "0.000000°, 0.000000°" dikha deta
+ * aur Maps ka link Guinea ki khadi me le jaata — jhooth, aur bhroshe layak dikhne wala.
+ */
+const coord = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+
+/**
+ * Is record par sach me jagah likhi hai ya nahi.
+ *
+ * SelfieWhere aur SelfieGone DONO isi se poochhte hain, jaan-bujh kar. Card par likha
+ * hota hai "exact location below" — agar wo wakya aur neeche ka block alag-alag hisaab
+ * lagayen, to ek din card wada karega aur neeche kuch nahi hoga.
+ */
+const hasCoords = (meta) => Number.isFinite(coord(meta?.lat)) && Number.isFinite(coord(meta?.lng));
+
 function SelfieWhere({ meta }) {
-  const lat = Number(meta?.lat);
-  const lng = Number(meta?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (!hasCoords(meta)) return null;
+  const lat = coord(meta.lat);
+  const lng = coord(meta.lng);
   // Google ka documented format — laptop par site, phone par seedha Maps app.
   const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
   const acc = Number(meta?.accuracy);
@@ -69,12 +88,95 @@ function SelfieWhere({ meta }) {
   );
 }
 
-export function SelfieView({ attendanceId, which = 'in', label, meta }) {
+/**
+ * "Kitne din pehle" — padhne layak, ginti nahi.
+ *
+ * Yahan `Math.round` nahi `Math.floor` hai: 1.9 din ko "2 days ago" kehna aage ki taraf
+ * jhooth hai (abhi do din hue hi nahi). Neeche ki taraf galti maaf hai, upar ki nahi.
+ */
+function sinceLabel(iso) {
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '';
+  const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 30) return `${days} days ago`;
+  // Mahine 30 din ke hain par saal 365 ke — isliye SIRHAD EK HI honi chahiye, warna beech
+  // me ek khaali gali ban jaati hai. Pehle banti thi: 360 din par `days/30` 12 ho jaata
+  // (to "months" wali line chhoot jaati) par `days/365` abhi 0 hi hota, aur card seedha
+  // "deleted 0 years ago (360 days)" chhap deta — 360 se 364 tak, har record par.
+  //
+  // Ab faisla ek hi jagah hai: 365 se neeche hamesha mahine (360 din = "12 months ago",
+  // jo sach bhi hai aur poora bhi), 365 se saal. Upar ki taraf abhi bhi kabhi nahi
+  // badhata — 729 din "1 year ago" hi rehta hai, "2 years" nahi.
+  if (days < 365) {
+    const months = Math.floor(days / 30);
+    return `${months} month${months === 1 ? '' : 's'} ago (${days} days)`;
+  }
+  const years = Math.floor(days / 365);
+  return `${years} year${years === 1 ? '' : 's'} ago (${days} days)`;
+}
+
+/**
+ * Photo ja chuki hai — par baaki sab bacha hua hai.
+ *
+ * Owner ka faisla (4 Dec 2026): selfie ke din se saal bhar baad photo S3 se hat jaati
+ * hai, taaki bucket bharta na rahe. Us haalat me ye page KHAALI NAHI hona chahiye —
+ * owner ne teen cheezein maangi thin aur teeno yahan hain: us din selfie se lagayi thi,
+ * photo kitne din pehle hati, aur coordinates (jo isi dialog me neeche `SelfieWhere` se
+ * aate hain, hamesha ki tarah).
+ *
+ * JAGAH KA ZIKR SHARTIYA HAI. Selfie wale raaste par geo-fence jaan-bujh kar skip hoti
+ * hai, isliye phone ne location na di ho (permission band, ya GPS na laga) to check-in
+ * PHIR BHI ho jaata hai — bas lat/lng likhe hi nahi jaate (attendance.service.js ka
+ * selfieGeoMeta khaali `{}` lautata hai). Pehle is card par bina shart likha tha
+ * "...the exact location below are kept permanently", aur neeche `SelfieWhere` chup-chaap
+ * kuch render hi nahi karta tha — card wada karta tha, page nibhata nahi tha. Ab dono
+ * `hasCoords()` se ek hi jawab lete hain.
+ *
+ * TAREEKH POORI — SAAL KE SAATH. Baaki page par "Mon 20 Oct" kaafi hai kyunki wo hamesha
+ * chale hue mahine ka hota hai; par ye card hai hi un dino ke liye jo SAAL BHAR se zyada
+ * purane hain. Bina saal ke "Mon 20 Oct" padh kar koi bhi samjhega ki pichhle mahine ki
+ * baat hai, aur "deleted 1 year ago" ke saath wo seedha ulta lagta hai.
+ *
+ * YE KHARABI NAHI HAI, isliye laal rang nahi. Ye tay-shuda safai hai, aur page ko wahi
+ * bolna chahiye — warna dekhne wala samjhega ki kuch kho gaya.
+ */
+function SelfieGone({ deletedAt, takenOn, meta }) {
+  const where = hasCoords(meta);
+  return (
+    <div className="grid place-items-center gap-3 rounded-xl bg-foreground/[0.04] px-5 py-10 text-center">
+      <div className="grid size-12 place-items-center rounded-full bg-foreground/[0.06]">
+        <ImageOff className="size-5 text-muted-foreground" />
+      </div>
+      <div className="space-y-1">
+        <p className="text-sm font-medium">Photo deleted</p>
+        <p className="text-xs text-muted-foreground">
+          {takenOn ? <>Selfie taken on <span className="font-medium text-foreground">{formatFullDate(takenOn)}</span> · </> : null}
+          deleted {sinceLabel(deletedAt)}
+        </p>
+      </div>
+      <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+        Attendance photos are removed from storage one year after the day they were taken.
+        {where
+          ? ' The day, the times and the exact location below are kept permanently.'
+          : ' The day and the times are kept permanently. No location was recorded for this one.'}
+      </p>
+    </div>
+  );
+}
+
+export function SelfieView({ attendanceId, which = 'in', label, meta, takenOn }) {
   const [open, setOpen] = React.useState(false);
+  // Saal poora hone par photo S3 se hat chuki hai. Ye baat record par hi likhi hai, to
+  // server se poochhne ki zaroorat hi nahi — `enabled` me isi se rok di gayi hai. Bina
+  // iske har aisi purani selfie par ek request jaati jiska jawab pakka 410 hota.
+  const gone = meta?.selfieDeletedAt || null;
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['attendance', 'selfie', attendanceId, which],
     queryFn: () => api.get(`/attendance/${attendanceId}/selfie/${which}`),
-    enabled: open,
+    enabled: open && !gone,
     staleTime: 4 * 60 * 1000, // link 5 minute chalta hai
     retry: false,
   });
@@ -101,17 +203,21 @@ export function SelfieView({ attendanceId, which = 'in', label, meta }) {
         size="sm"
         onClick={(e) => { e.stopPropagation(); setOpen(true); }}
         className="h-7 gap-1 px-2 text-xs"
-        title={`View the ${which === 'out' ? 'check-out' : 'check-in'} selfie`}
+        title={gone
+          ? `Photo deleted — the ${which === 'out' ? 'check-out' : 'check-in'} time ${hasCoords(meta) ? 'and location are' : 'is'} still on record`
+          : `View the ${which === 'out' ? 'check-out' : 'check-in'} selfie`}
       >
-        <Camera className="size-3.5" />
-        {label ?? (which === 'out' ? 'Out' : 'In')}
+        {gone ? <ImageOff className="size-3.5 opacity-60" /> : <Camera className="size-3.5" />}
+        <span className={gone ? 'opacity-60' : undefined}>{label ?? (which === 'out' ? 'Out' : 'In')}</span>
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogTitle>{which === 'out' ? 'Check-out selfie' : 'Check-in selfie'}</DialogTitle>
           <DialogDescription className="sr-only">Attendance photo</DialogDescription>
-          {isLoading ? (
+          {gone ? (
+            <SelfieGone deletedAt={gone} takenOn={takenOn} meta={meta} />
+          ) : isLoading ? (
             <div className="grid h-64 place-items-center">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>

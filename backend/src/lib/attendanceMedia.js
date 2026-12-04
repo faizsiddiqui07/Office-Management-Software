@@ -126,3 +126,36 @@ export async function signSelfieView(key) {
   const cmd = new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentType: 'image/jpeg' });
   return getSignedUrl(c, cmd, { expiresIn: VIEW_URL_SECONDS });
 }
+
+/**
+ * Sirf selfie hi mitai ja sakti hai. Bucket ek hi hai aur usme chat ki media bhi rehti
+ * hai (`chat/`) aur branding ke logo bhi (`branding/`) — ek galat key yahan tak pahunch
+ * jaye to wo sab bhi mit sakta tha. `attendance/` ka pehra isiliye hai.
+ */
+const isSelfieKey = (key) => typeof key === 'string' && key.startsWith('attendance/');
+
+/**
+ * Ek purani selfie S3 se mitao (owner, 4 Dec 2026 — saal bhar baad photo khud hat jaye).
+ *
+ * `true` tabhi lautata hai jab S3 ne sach me mitane ki haami bhari ho. Ye bahut zaroori
+ * hai: bulane wala isi ke bharose record par "mit gayi" ka thappa lagata hai, aur agar
+ * yahan se jhootha `true` gaya to page kahega "photo delete ho chuki hai" jabki wo bucket
+ * me padi hogi — yaani hum paisa bhi dete rahenge aur jhooth bhi bolenge.
+ *
+ * Isliye ye THROW NAHI karta par jhooth bhi nahi bolta: network gir gaya, IAM adhoora
+ * hai, bucket band hai — in sab par `false`, aur agle tick par dobara koshish ho jayegi.
+ *
+ * S3 par DeleteObject khud me idempotent hai (jo key hai hi nahi, uspar bhi 204 aata
+ * hai), isliye dobara chal jaane se kuch nahi bigadta.
+ */
+export async function deleteSelfie(key) {
+  if (!bucket() || !isSelfieKey(key)) return false;
+  try {
+    const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
+    await (await s3()).send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+    return true;
+  } catch (e) {
+    console.error('selfie delete failed', key, e?.message);
+    return false;
+  }
+}

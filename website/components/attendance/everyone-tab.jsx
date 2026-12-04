@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { formatTime, formatDuration, todayYMD } from '@/lib/time';
+import { formatTime, formatDuration, todayYMD, companyYMD } from '@/lib/time';
 import { LEAVE_TYPES } from '@/lib/leave';
 
 /**
@@ -105,8 +105,8 @@ const ALL_COLUMNS = [
       if (!a || (!hasIn && !hasOut)) return <span className="text-xs text-muted-foreground">—</span>;
       return (
         <span className="flex flex-col items-start gap-0.5">
-          {hasIn ? <SelfieView attendanceId={a.id} which="in" meta={a.checkInMeta} /> : null}
-          {hasOut ? <SelfieView attendanceId={a.id} which="out" meta={a.checkOutMeta} /> : null}
+          {hasIn ? <SelfieView attendanceId={a.id} which="in" meta={a.checkInMeta} takenOn={companyYMD(a.date)} /> : null}
+          {hasOut ? <SelfieView attendanceId={a.id} which="out" meta={a.checkOutMeta} takenOn={companyYMD(a.date)} /> : null}
         </span>
       );
     },

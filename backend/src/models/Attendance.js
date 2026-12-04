@@ -16,6 +16,20 @@ const metaSchema = new mongoose.Schema(
     // yahi hai ki selfie wala check-in saaf dikhna chahiye (us par late nahi lagti, to
     // nazar bani rehni chahiye).
     selfieKey: String,
+    // Photo S3 se kab mitai gayi (owner, 4 Dec 2026: selfie ke din se EK SAAL baad photo
+    // khud hat jaye, taaki bucket bharta na rahe). Khaali = photo abhi bucket me hai.
+    //
+    // `selfieKey` IS THAPPE KE BAAD BHI WAISA KA WAISA REHTA HAI — mitaya NAHI jaata.
+    // Wajah upar likhi hai: uska hona hi is baat ka ikloata nishaan hai ki ye check-in
+    // selfie se laga tha. Use null karne par teen cheezein ek saath tootti hain —
+    //   1. lateLadder.js ka isSelfieCheckIn() false ho jaata, aur us din ki LATE-CHHOOT
+    //      ud jaati; agle rebuild/recalculate par saal bhar purane din par achaanak late
+    //      ka minus chipak jaata (points chupchap badal jaate),
+    //   2. table ka selfie badge aur poora selfie column gayab ho jaata,
+    //   3. "us din selfie se lagayi thi" — yahi baat page par dikhani hai, aur wahi
+    //      nishaan mit jaata.
+    // Photo jaati hai, kahani nahi.
+    selfieDeletedAt: Date,
     // Phone ne location kitni pakki batai (meter me). Kharab reading (jaise 500 m) baad me
     // pehchani ja sake, isliye jo mila wahi likh rahe hain — iss par abhi koi rok nahi.
     accuracy: Number,

@@ -904,8 +904,17 @@ export async function selfieUrl(viewer, attendanceId, which = 'in') {
   if (!mine && !can(viewer, 'viewEveryone')) {
     throw httpError(403, 'FORBIDDEN', 'You can only open your own attendance photo');
   }
-  const key = which === 'out' ? rec.checkOutMeta?.selfieKey : rec.checkInMeta?.selfieKey;
+  const meta = which === 'out' ? rec.checkOutMeta : rec.checkInMeta;
+  const key = meta?.selfieKey;
   if (!key) throw httpError(404, 'NO_SELFIE', 'There is no photo on this one');
+  // Saal poora hone par photo S3 se hat chuki hoti hai (selfieRetention.service.js) par
+  // `selfieKey` row par rehta hai. Bina is jaanch ke yahan ek signed URL ban jaata jo
+  // khulne par AWS ka kachcha 404/AccessDenied XML dikhata. Page khud bhi `meta` se ye
+  // haal pehchan kar button par hi rok leta hai — ye uske peechhe ki doosri jaali hai
+  // (purana tab khula ho, ya koi seedha API maare).
+  if (meta.selfieDeletedAt) {
+    throw httpError(410, 'SELFIE_EXPIRED', 'This photo was deleted a year after it was taken. The date, time and location are still on the record.');
+  }
   let url = '';
   try {
     url = await signSelfieView(key);
